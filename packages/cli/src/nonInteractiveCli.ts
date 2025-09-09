@@ -13,6 +13,8 @@ import {
   parseAndFormatApiError,
   FatalInputError,
   FatalTurnLimitedError,
+  OutputFormat,
+  JsonFormatter,
 } from '@google/gemini-cli-core';
 import type { Content, Part } from '@google/genai';
 
@@ -83,6 +85,7 @@ export async function runNonInteractive(
         prompt_id,
       );
 
+      let responseText = '';
       for await (const event of responseStream) {
         if (abortController.signal.aborted) {
           console.error('Operation cancelled.');
@@ -90,10 +93,19 @@ export async function runNonInteractive(
         }
 
         if (event.type === GeminiEventType.Content) {
-          process.stdout.write(event.value);
+          if (config.getOutputFormat() === OutputFormat.JSON) {
+            responseText += event.value;
+          } else {
+            process.stdout.write(event.value);
+          }
         } else if (event.type === GeminiEventType.ToolCallRequest) {
           toolCallRequests.push(event.value);
         }
+      }
+
+      if (config.getOutputFormat() === OutputFormat.JSON && responseText) {
+        const formatter = new JsonFormatter();
+        process.stdout.write(formatter.format(responseText));
       }
 
       if (toolCallRequests.length > 0) {
