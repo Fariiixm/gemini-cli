@@ -15,6 +15,7 @@ import {
   FatalTurnLimitedError,
   OutputFormat,
   JsonFormatter,
+  uiTelemetryService,
 } from '@google/gemini-cli-core';
 import type { Content, Part } from '@google/genai';
 
@@ -105,7 +106,8 @@ export async function runNonInteractive(
 
       if (config.getOutputFormat() === OutputFormat.JSON && responseText) {
         const formatter = new JsonFormatter();
-        process.stdout.write(formatter.format(responseText));
+        const stats = uiTelemetryService.getMetrics();
+        process.stdout.write(formatter.format(responseText, stats));
       }
 
       if (toolCallRequests.length > 0) {

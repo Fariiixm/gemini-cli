@@ -8,6 +8,7 @@ import type {
   Config,
   ToolRegistry,
   ServerGeminiStreamEvent,
+  SessionMetrics,
 } from '@google/gemini-cli-core';
 import {
   executeToolCall,
@@ -15,6 +16,7 @@ import {
   shutdownTelemetry,
   GeminiEventType,
   OutputFormat,
+  uiTelemetryService,
 } from '@google/gemini-cli-core';
 import type { Part } from '@google/genai';
 import { runNonInteractive } from './nonInteractiveCli.js';
@@ -39,6 +41,9 @@ vi.mock('@google/gemini-cli-core', async (importOriginal) => {
     shutdownTelemetry: vi.fn(),
     isTelemetrySdkInitialized: vi.fn().mockReturnValue(true),
     ChatRecordingService: MockChatRecordingService,
+    uiTelemetryService: {
+      getMetrics: vi.fn(),
+    },
   };
 });
 
@@ -367,7 +372,7 @@ describe('runNonInteractive', () => {
     expect(processStdoutSpy).toHaveBeenCalledWith('Summary complete.');
   });
 
-  it('should process input and write JSON output', async () => {
+  it('should process input and write JSON output with stats', async () => {
     const events: ServerGeminiStreamEvent[] = [
       { type: GeminiEventType.Content, value: 'Hello World' },
       {
@@ -379,6 +384,27 @@ describe('runNonInteractive', () => {
       createStreamFromEvents(events),
     );
     vi.mocked(mockConfig.getOutputFormat).mockReturnValue(OutputFormat.JSON);
+    const mockMetrics: SessionMetrics = {
+      models: {},
+      tools: {
+        totalCalls: 0,
+        totalSuccess: 0,
+        totalFail: 0,
+        totalDurationMs: 0,
+        totalDecisions: {
+          accept: 0,
+          reject: 0,
+          modify: 0,
+          auto_accept: 0,
+        },
+        byName: {},
+      },
+      files: {
+        totalLinesAdded: 0,
+        totalLinesRemoved: 0,
+      },
+    };
+    vi.mocked(uiTelemetryService.getMetrics).mockReturnValue(mockMetrics);
 
     await runNonInteractive(mockConfig, 'Test input', 'prompt-id-1');
 
@@ -388,7 +414,7 @@ describe('runNonInteractive', () => {
       'prompt-id-1',
     );
     expect(processStdoutSpy).toHaveBeenCalledWith(
-      JSON.stringify({ response: 'Hello World' }, null, 2),
+      JSON.stringify({ response: 'Hello World', stats: mockMetrics }, null, 2),
     );
   });
 });
